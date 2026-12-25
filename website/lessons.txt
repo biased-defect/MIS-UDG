@@ -1,0 +1,219 @@
+@A greedy
+# Algorithm
+Suppose we decide to keep one disk. We must then give up every disk touching it. A natural first choice is the disk that forces us to give up the fewest others.
+1. Count each vertex’s neighbors. This count is its degree.
+2. Choose a vertex of minimum degree. Add it to our answer $I$.
+3. Remove that vertex and all its neighbors from the graph. Update the degrees of the vertices that remain.
+4. Repeat until the graph is empty.
+# Analysis
+Whenever we select a vertex, we remove every vertex that conflicts with it. No two selected vertices can therefore be neighbors.
+We can also see why we cannot add any more vertices at the end. Every vertex we left out was removed because it had a selected neighbor. Such a solution is called maximal. A maximum solution is one with the largest possible size. A maximal solution can be smaller.
+To bound the difference, fix an optimal solution $O$. Whenever we choose a vertex $v$, count how many vertices of $O$ disappear in that step. If $v$ belongs to $O$, the count is one, since no other vertex in $O$ is its neighbor.
+Otherwise, all the optimal vertices we remove have centers within distance 2 of $v$. Could there be six? Draw rays from $v$ to their centers. The six angles around $v$ sum to $360^\circ$, so some two rays make an angle $\theta\le60^\circ$. Let the distances to those two centers be $a\le b\le2$. By the cosine rule their distance $d$ satisfies
+= d^2=a^2+b^2-2ab\cos\theta\le b^2+a(a-b)\le4.
+Those two disks would touch or overlap, which is impossible in $O$. If a center coincides with $v$, it already conflicts with every other center in this neighborhood.
+Thus each step removes at most five members of $O$. Every member of $O$ eventually disappears, and we keep one vertex at each step. Therefore
+= \mathrm{OPT}\le5|I|,\qquad |I|\ge\frac{\mathrm{OPT}}5.
+Scanning for a smallest degree takes at most $O(n)$ time per choice. Over the entire algorithm, updating degrees visits each edge at most twice. The total time is $O(n^2+m)$.
+@B1 solveCell fixedGrid
+# Algorithm
+First suppose all the disk centers lie in a single $2\times2$ square. Divide it into four $1\times1$ squares. The farthest two points in a unit square can be apart is the length of its diagonal, $\sqrt2$. Since $\sqrt2<2$, any two disks with centers in that square intersect.
+We can therefore select at most one disk from each of the four smaller squares. Even if the original cell contains many disks, its maximum independent set has size at most four.
+This gives us an exact algorithm for one cell. Try every subset of at most four disks. Check that every pair of centers in the subset is more than 2 units apart and keep the largest subset that passes. In the code, once a pair conflicts, we skip all larger subsets containing that pair.
+Now consider centers anywhere in the plane.
+1. Divide the plane into squares of side length 2. For integers $i,j$, define
+= C_{ij}=[2i,2i+2)\times[2j,2j+2).
+A center on a grid line belongs to exactly one cell. We include the left and bottom edges and exclude the right and top edges.
+2. Label each cell according to whether its column and row indices are even or odd. This gives four labels.
+= c_{ij}=(i\bmod 2,\ j\bmod 2)\in\{0,1\}^2.
+3. For each nonempty cell $C_{ij}$, use the single-cell algorithm above to find a maximum independent set $I_{ij}$.
+4. For each label $c$, combine the answers from all cells carrying that label. Call this set $I_c$.
+= I_c=\bigcup_{(i,j):\,c_{ij}=c} I_{ij}.
+5. Compare the four sets and return the one containing the most disks.
+# Analysis
+First we show that each $I_c$ is independent. Disks chosen within a single cell are compatible because we checked every pair. We still have to check disks from different cells of the same label.
+Two such cells have column indices of the same parity and row indices of the same parity. Since the cells are distinct, their indices must differ by at least two along at least one axis.
+Suppose the left cell is in column $i$ and the right one is in column $i+2$ or farther right. If their centers have horizontal coordinates $x_1$ and $x_2$, then
+= x_1<2i+2,\qquad x_2\ge 2i+4.
+Subtracting gives $x_2-x_1>2$. The strict inequality is why we excluded the right edge of each cell. The same argument applies to the vertical coordinates if the rows differ. Thus disks from different cells of the same label cannot intersect.
+Next, fix a maximum independent set $I^*$ for the whole graph. Let $I_c^*$ be the disks in $I^*$ whose centers lie in cells of label $c$. Inside each cell, the disks chosen by $I^*$ form a feasible independent set. Since we solve that cell optimally, we select at least as many disks there. Adding over all cells of label $c$ gives
+= |I_c|\ge |I_c^*|.
+Each disk of $I^*$ belongs to exactly one label. The largest of the four answers is at least their average, so
+= \begin{aligned}\mathrm{SOL}&=\max_c|I_c|\\&\ge\frac14\sum_c|I_c|\\&\ge\frac14\sum_c|I_c^*|=\frac14\mathrm{OPT}.\end{aligned}
+This proves the approximation factor of 4.
+Finally, let $n_{ij}$ be the number of centers in cell $C_{ij}$. There are $O(n_{ij}^4)$ subsets of size at most four in a nonempty cell. Checking one subset takes at most six distance comparisons. Since every center belongs to one cell, the total work for the cell searches is bounded by
+= O\!\left(\sum_{i,j} n_{ij}^4\right)\le O\!\left(\left(\sum_{i,j}n_{ij}\right)^4\right)=O(n^4).
+The inequality holds because expanding the fourth power on the right includes every fourth power on the left, plus nonnegative terms. Grouping centers into cells and combining the four answers takes no more than $O(n\log n)$ additional time. The overall worst-case time is $O(n^4)$.
+@B2 grid
+# Algorithm
+B2 uses larger cells and moves the grid. It removes every disk that touches a grid line. Each surviving disk lies entirely inside one cell, so we can combine solutions from all cells. We try several placements to limit how many disks are lost.
+1. Decide how much of the optimum we are willing to lose. Call this fraction $\varepsilon$, where $0<\varepsilon<1$. Set
+= \ell=\left\lceil\frac{6}{\varepsilon}\right\rceil.
+2. For each $a=0,1,\ldots,\ell-1$, try every $b=0,1,\ldots,\ell-1$. This gives exactly $\ell^2$ grids.
+3. On each grid, remove all disks touching or crossing a grid line. Use F to solve each nonempty square exactly and combine the answers from all squares.
+4. Return the largest of these $\ell^2$ independent sets.
+The default $\varepsilon=0.5$ keeps the search relatively short. Smaller values give a stronger guarantee but require more shifts and larger exact subproblems.
+# Analysis
+We want to prove that at least one shift keeps nearly all the disks in an optimal solution. To do so, imagine picking one of the $\ell^2$ shifts uniformly at random. The actual algorithm tries them all.
+Fix just one optimal disk, with center $(x,y)$. A vertical line can touch it only if the line’s horizontal coordinate lies in $[x-1,x+1]$. The interval has length 2, so it contains at most three integers.
+Each integer line position determines exactly one offset $a$ modulo $\ell$. Thus at most three of the $\ell$ possible values of $a$ cause a vertical hit.
+The same argument applies to horizontal lines. A disk is removed if either event occurs. Adding the two probabilities may count some disks twice, which is fine for an upper bound.
+= \Pr(\text{disk removed})\le\frac3\ell+\frac3\ell=\frac6\ell.
+Now let $O_{a,b}$ be the members of the original optimum $O$ that survive. For every disk $d$ in $O$, let $X_d$ equal 1 if it survives and 0 otherwise. Then $|O_{a,b}|$ is the sum of these indicators. By linearity of expectation,
+= \begin{aligned}\mathbb E[|O_{a,b}|]&=\sum_{d\in O}\Pr(d\text{ survives})\\&\ge\left(1-\frac6\ell\right)\mathrm{OPT}\\&\ge(1-\varepsilon)\mathrm{OPT}.\end{aligned}
+The last inequality follows from $\ell\ge6/\varepsilon$. This explains the choice of side length. We never needed the disks to survive independently.
+Deleting some disks from an independent set leaves an independent set. So $O_{a,b}$ is feasible in $G_{a,b}$. The maximum independent set we compute there must be at least as large. Finally, the largest answer is at least the average answer.
+= \max_{a,b}\alpha(G_{a,b})\ge\mathbb E[|O_{a,b}|]\ge(1-\varepsilon)\mathrm{OPT}.
+It matters that we compute a maximum independent set in each cell. An arbitrary maximal set would not justify this inequality.
+To see why this is a polynomial-time approximation scheme (PTAS), consider one square. Each selected disk has area $\pi$, lies entirely inside the square, and is disjoint from the other selected disks. If we select $k$ disks, then
+= k\pi\le\ell^2,\qquad k\le K=\left\lfloor\frac{\ell^2}{\pi}\right\rfloor.
+A square may contain thousands of candidate disks. Even so, we only need to consider subsets of size at most $K$. Enumerating those subsets and checking every pair would take $n^{O(K)}$ time. The code speeds up this exact search using F. Each inclusion in F uses one of the $K$ available choices, so a search path can include at most $K$ vertices.
+There are at most $n$ nonempty squares per shift. Over all shifts the time is bounded by
+= O\!\left(\ell^2 n\cdot n^{O(\ell^2)}\right)=n^{O(1/\varepsilon^2)}.
+For every fixed $\varepsilon$, the exponent is a constant. This is polynomial in $n$, although the constant in the exponent can be large.
+@C strip periodic
+# Algorithm
+First suppose all centers lie inside one horizontal strip of height $\sqrt3$. Sort the centers from left to right. We will find the largest independent set in this strip exactly.
+Let $d_i$ be the largest number of points we can select if point $i$ must be the last one selected. A single point is always allowed, so start with $d_i=1$.
+For every earlier point $j$ more than 2 units away from $i$, try adding $i$ to the best selection ending at $j$. Keep the largest result and remember which $j$ gave it.
+= d_i=1+\max_{\substack{j<i\\\|p_i-p_j\|>2}}d_j,\qquad \max\varnothing=0.
+Start at the largest $d_i$ and follow the saved predecessors backwards to recover the selected disks.
+Now return to the whole plane.
+1. Draw a strip of height $\sqrt3$, leave a gap of height 2, and repeat. The distance between successive lower boundaries is $L=\sqrt3+2$.
+2. Ignore centers in the gaps. Solve each strip as above and combine its answer with the other strips.
+3. Slide the entire pattern, testing every distinct placement of the points into strips and gaps. Keep the best answer.
+We need only finitely many tests. A point changes membership when a strip’s upper or lower edge passes it. For a point at height $y_i$, these events occur at offsets $y_i\bmod L$ and $(y_i-\sqrt3)\bmod L$. Sort all events with 0 and $L$, then try one midpoint between successive distinct events. 
+# Analysis
+The surprising part of the recurrence is that we checked only the last selected point. Why can we ignore all the others?
+For two compatible points inside the same strip, the vertical difference is at most $\sqrt3$. Thus
+= (x_i-x_j)^2>4-(y_i-y_j)^2\ge4-3=1.
+Their horizontal separation exceeds 1. Suppose three selected points occur in order from left to right, and each consecutive pair is compatible. Then
+= x_3-x_1=(x_3-x_2)+(x_2-x_1)>1+1=2.
+The first and third points cannot conflict. The same holds for every nonconsecutive pair. So each extension in the recurrence is feasible. Conversely, any selection ending at $i$ has either no predecessor or one of the predecessors we tested. This proves that the recurrence finds the optimum inside a strip.
+Different strips are separated by a gap of 2. Since the upper edge is excluded, the vertical distance between centers in different strips is strictly greater than 2. We may safely unite their solutions.
+Finally, imagine choosing a random offset uniformly from one period. A given optimal point lies in a strip for $\sqrt3$ units of the period and in a gap for 2 units. The expected number of optimal points retained is therefore
+= \frac{\sqrt3}{2+\sqrt3}\mathrm{OPT}.
+Our exact strip solvers keep at least as many points as the surviving part of the optimum. The best placement is at least as good as the average, giving
+= |I_C|\ge\frac{\mathrm{OPT}}{1+2/\sqrt3}\approx0.4641\,\mathrm{OPT}.
+There are $O(n)$ placements. A strip containing $q$ points needs $O(q^2)$ time, because each point checks all earlier ones. Summed over strips this is at most $O(n^2)$ per placement, giving $O(n^3)$ time.
+@D local
+# Algorithm
+Start with the solution from A. A one-for-two swap replaces one selected disk with two compatible disks.
+1. For each unselected vertex $u$, list the selected vertices adjacent to it. These are the vertices preventing us from adding $u$.
+2. If the list contains exactly one vertex $v$, put $u$ into a group $P(v)$. Every vertex in this group becomes available if we remove $v$.
+3. Look for two vertices in the same group that are more than 2 units apart. If we find them, remove $v$ and insert both.
+4. Add any further vertices that fit, one at a time. Rebuild the groups and repeat. Stop when no swap is possible.
+# Analysis
+The inserted vertices do not conflict with each other. Their only selected neighbor was the vertex we removed, so they cannot conflict with the rest of our solution either. Each swap increases its size by at least one. There are only $n$ vertices, so the algorithm must stop.
+We will prove that the final set $I$ contains at least a third as many vertices as an optimum $O$. First set aside all vertices they share. Write
+= A=I\setminus O,\qquad B=O\setminus I.
+Every vertex in $B$ must have a neighbor in $I$, since otherwise we could still add it. That neighbor must be in $A$. A shared vertex cannot be the neighbor because it also belongs to $O$.
+Split $B$ into two groups. Vertices in $B_1$ have exactly one neighbor in $A$. Vertices in $B_2$ have at least two.
+Could two vertices in $B_1$ have the same neighbor? They both belong to $O$, so they are compatible with each other. Replacing that common neighbor by the two vertices would be a valid swap. Since the algorithm stopped, this is impossible. Thus $|B_1|\le |A|$.
+Count the edges between $A$ and $B$. From the $B$ side we count at least $|B_1|+2|B_2|$. From the $A$ side, the geometric argument in A gives at most five optimal neighbors per vertex. Therefore
+= |B_1|+2|B_2|\le 5|A|.
+Adding $|B_1|\le |A|$ gives
+= 2|B|=2|B_1|+2|B_2|\le6|A|.
+So $|B|\le3|A|$. Putting the common vertices back gives $|O|\le3|I|$.
+Building the groups and testing pairs takes $O(n^2)$ per round because each candidate belongs to at most one group. There are at most $n$ successful rounds, giving $O(n^3)$ time.
+@E expand
+# Algorithm
+Imagine solving a small part of the graph exactly and keeping that solution. A difficulty arises at its boundary. A selected vertex inside the region may conflict with a vertex we choose outside later.
+We prevent this by discarding one extra layer around the region. To limit the loss, we compare the optimum sizes with and without that layer.
+Pick a vertex $v$ in the remaining graph. Let $B_r(v)$ consist of all vertices reachable from $v$ using at most $r$ edges. To expand a ball, add all neighbors of its current vertices.
+1. Start with $r=0$. The best solution inside $B_0$ has size 1.
+2. Use F to find a maximum independent set in the next ball $B_{r+1}$. Let $\alpha_r$ and $\alpha_{r+1}$ be the optimum sizes of the two balls.
+3. If $\alpha_{r+1}>(1+\varepsilon)\alpha_r$, expanding helps substantially. Increase $r$ by one and repeat, reusing the solution just computed.
+4. Otherwise, keep the optimal solution of the inner ball $B_r$ and delete every vertex in the outer ball $B_{r+1}$. Repeat on the remaining graph until it is empty.
+# Analysis
+Every neighbor of a vertex in $B_r$ belongs to $B_{r+1}$. Indeed, we can reach it by taking at most $r$ edges and then one additional edge. Deleting $B_{r+1}$ therefore prevents any later conflict with our inner solution.
+In iteration $i$, call the deleted ball $D_i$ and the set we keep $S_i$. The original optimum can contain no more vertices in $D_i$ than the best solution for that ball. By the stopping test,
+= |O\cap D_i|\le\alpha(D_i)\le(1+\varepsilon)|S_i|.
+Each original vertex is deleted exactly once. Adding the inequalities therefore counts every member of $O$ exactly once.
+= \mathrm{OPT}\le(1+\varepsilon)\sum_i |S_i|=(1+\varepsilon)|I|.
+Thus E guarantees a fraction $1/(1+\varepsilon)$ of the optimum, while B2 guarantees $1-\varepsilon$.
+There is still a question. How can we repeatedly solve an NP-hard problem exactly and obtain polynomial running time for fixed $\varepsilon$?
+Every graph edge has geometric length at most 2. A path of $r$ edges therefore ends at most $2r$ units from the starting center. The chosen unit disks fit inside a circle of radius $2r+1$. Selected disks are disjoint. Comparing areas gives
+= \alpha_r\pi\le\pi(2r+1)^2.
+On the other hand, if the algorithm has expanded $r$ times, each expansion increased the optimum by a factor greater than $1+\varepsilon$. Starting from 1, we obtain
+= (1+\varepsilon)^r<\alpha_r\le(2r+1)^2\qquad(r>0).
+An exponential eventually exceeds a quadratic. Consequently, for fixed $\varepsilon$, the radius must stop growing before a bound depending only on $\varepsilon$. The area argument then bounds the size of the local optimum by a constant $K$, even if the ball contains many vertices.
+As in B2, searching subsets of size at most $K$ takes $n^{O(K)}$ time. The implementation uses F to avoid testing many of these subsets. The bound is polynomial for fixed $\varepsilon$, but small values of $\varepsilon$ can still make the algorithm slow.
+@F exact
+# Algorithm
+Unlike the previous approximation algorithms, this algorithm computes an exact maximum independent set. It uses recursion to explore all necessary possibilities and several optimization techniques to reduce the search space.
+Choose an arbitrary vertex $v$. Any maximum independent set must satisfy exactly one of the following two cases.
+1. Include $v$. Since none of its neighbors can be selected, we remove $v$ and all its neighbors from the graph and recursively solve the remaining problem. Adding $v$ to the resulting solution gives the best independent set containing $v$.
+2. Exclude $v$. We remove only $v$ from the graph and recursively solve the remaining problem. This gives the best independent set excluding $v$.
+We return the larger of these two solutions. When the graph becomes empty, we return the empty set.
+Let $\alpha(G)$ denote the size of a maximum independent set of $G$, and let $N[v]$ denote the set consisting of $v$ and all its neighbors. The recurrence is therefore
+= \alpha(G)=\max\left\{1+\alpha(G-N[v]),\;\alpha(G-v)\right\}.
+In our implementation, we choose a vertex of maximum degree for branching, so that the first case removes as many vertices as possible.
+To accelerate the algorithm, we also apply the following optimizations before or during branching.
+1. Isolated vertex. If a vertex has degree zero, select it directly and remove it.
+2. Degree-one vertex. If a vertex $u$ has exactly one neighbor $w$, select $u$ directly and remove both $u$ and $w$.
+3. Connected components. If the graph consists of multiple connected components, solve each component independently and combine their solutions.
+4. Pruning. After solving the first branch, compute an upper bound on the solution size of the second branch. If this upper bound is no larger than the solution already obtained, skip the second branch.
+# Analysis
+We first prove that the recursive algorithm without these optimizations always returns an optimal solution by induction on the number of vertices.
+When $G$ is empty, the result is trivially optimal.
+Suppose the algorithm returns an optimal solution for every graph with fewer than $n$ vertices. Consider a graph $G$ with $n$ vertices, and let $I^*$ be a maximum independent set of $G$.
+If $v\in I^*$, then none of its neighbors belongs to $I^*$. Therefore, $I^*\setminus\{v\}$ is an independent set of $G-N[v]$. Moreover, it must be a maximum independent set of $G-N[v]$. Otherwise, we could find a larger independent set in $G-N[v]$ and add $v$ to obtain an independent set larger than $I^*$, a contradiction.
+Hence,
+= |I^*|=1+\alpha(G-N[v]).
+Similarly, if $v\notin I^*$, then $I^*$ must be a maximum independent set of $G-v$. Hence,
+= |I^*|=\alpha(G-v).
+By the induction hypothesis, both recursive calls return optimal solutions to their corresponding subproblems. Since one of the two cases must contain a globally optimal solution, taking the larger of the two gives the exact optimum.
+It remains to prove that our optimizations preserve optimality.
+1. Isolated vertex.
+An isolated vertex $v$ has no neighbors. If a maximum independent set does not contain $v$, we can always add $v$ to obtain a larger independent set, a contradiction. Therefore,
+= \alpha(G)=1+\alpha(G-v).
+2. Degree-one vertex.
+Suppose $u$ has exactly one neighbor $w$. We claim that there always exists a maximum independent set containing $u$.
+Let $I^*$ be a maximum independent set. If $u\in I^*$, the claim already holds.
+Otherwise, we must have $w\in I^*$, since we could add $u$ if neither vertex were selected.
+Consider
+= I'=(I^*\setminus\{w\})\cup\{u\}.
+Since $w$ is the only neighbor of $u$, $I'$ is an independent set. Furthermore,
+= |I'|=|I^*|.
+Thus, $I'$ is also a maximum independent set. We can safely select $u$ without exploring the branch that excludes it.
+3. Connected components.
+Suppose $G$ consists of $k$ connected components $G_1,\ldots,G_k$.
+Since there are no edges between different components, the union of their maximum independent sets is an independent set of $G$.
+Conversely, any independent set of $G$ contains at most $\alpha(G_i)$ vertices from each component $G_i$. Therefore,
+= \alpha(G)=\sum_{i=1}^{k}\alpha(G_i).
+4. Pruning.
+Suppose we have already solved the first branch and obtained an independent set of size
+= s=1+\alpha(G-N[v]).
+Before recursively solving the second branch, we partition the vertices of $G-v$ into $q$ cliques $C_1,C_2,\ldots,C_q$.
+A clique is a set of vertices in which every pair of distinct vertices is adjacent. Consequently, an independent set can contain at most one vertex from each clique.
+Therefore,
+= \alpha(G-v)\leq q.
+If $q\leq s$, then
+= \alpha(G)=\max\{s,\alpha(G-v)\}=s.
+Thus, we already know the optimal solution without solving the second branch, and we can safely skip it.
+Notice that we do not need to find the minimum possible number of cliques. Any valid clique partition provides an upper bound. Our implementation constructs such a partition greedily.
+Without any optimization, the algorithm may explore exponentially many branches, giving a worst-case running time of
+= O(2^n\operatorname{poly}(n)).
+Although the optimizations can substantially reduce the running time in practice, the worst-case complexity remains exponential.
+Nevertheless, whenever the algorithm finishes, it is guaranteed to return a maximum independent set, achieving an approximation factor of exactly $1$. We therefore use this algorithm as the ground truth when evaluating the approximation ratios of the other algorithms.
+@G strip adaptive
+# Algorithm
+This is a simple novel improvement on the strip algorithm in C by myself. The idea is to use dynamic programming to find the optimal formation of the strips instead of strictly following the $2+\sqrt3$ period.
+In C, moving one strip moves all the others by exactly the same amount. Here we choose each strip’s position independently, subject to a minimum separation.
+We allow strips of any height from 0 to $\sqrt3$. Consecutive strips must be separated by more than 2. The first condition lets us use C’s exact solver inside a strip. The second lets us combine the solutions safely.
+1. Sort the distinct heights of all centers, writing them as $y_1<\cdots<y_m$.
+2. For each pair $i\le j$ with $y_j-y_i\le\sqrt3$, take all points whose heights lie between $y_i$ and $y_j$, including both endpoints. Solve this strip using C’s inner dynamic program. Call the answer size $W(i,j)$.
+3. Choose compatible strips whose answer sizes add up to as much as possible. This is the weighted interval scheduling problem. The interval is the vertical range of a strip, and its weight is the number of disks we can keep inside it.
+Here is how we perform step 3. Let $F(j)$ be the largest total we can obtain from strips ending at or below $y_j$. Start with $F(0)=0$.
+If the last strip starts at $y_i$, all earlier strips must end strictly below $y_i-2$. Let $p(i)$ be the index of the last height satisfying this condition, or zero if none exists.
+Now consider height $y_j$. We can skip it and keep $F(j-1)$. Alternatively, we can end a strip there. If that strip starts at $y_i$, it gives $W(i,j)$ disks and leaves room for $F(p(i))$ earlier disks. Take the best of these possibilities.
+= F(j)=\max\left\{F(j-1),\ \max_{\substack{i\le j\\y_j-y_i\le\sqrt3}}\big[F(p(i))+W(i,j)\big]\right\}.
+Save which option wins at each height. Starting at $F(m)$, follow these choices backward to recover the strips and their selected disks.
+# Analysis
+First, why do we only test strips whose boundaries pass through centers? Take any nonempty strip and move its boundaries inward until they meet the lowest and highest selected centers. We lose no selected points and only increase the gaps to other strips. This proves we have considered enough candidates.
+Next, every collection of strips using the first $j$ heights either skips height $y_j$ or has a last strip ending there. Those are exactly the two cases in the recurrence. Every candidate is feasible because the earlier strips end more than 2 below the new one. Therefore $F(m)$ is optimal among the allowed strip collections.
+Finally, take C’s best periodic solution. Shrink every occupied strip to its lowest and highest selected centers. Since C excludes the upper boundary of each strip, consecutive tightened strips are more than 2 apart. All of them are valid candidates for G.
+G can therefore reproduce C’s entire solution. It might also find a better placement. For the same orientation,
+= |I_G|\ge |I_C|\ge\frac{\mathrm{OPT}}{1+2/\sqrt3}.
+There are at most $O(n^2)$ candidate strips. Solving one from scratch takes at most $O(n^2)$ time, giving $O(n^4)$ time overall. The method finds the best allowed strip collection, which need not be the unrestricted optimum.

@@ -1,86 +1,114 @@
-# Solving Maximum Independent Set in Unit Disk Graphs
+# Maximum Independent Set in Unit Disk Graphs
 
-Extract the ZIP and open **dist/index.html** in a modern browser. The page bundles React, the C++20 WebAssembly engine and all styles. No server or network is needed. The same file can be hosted on a static site.
+Given a collection of disks of radius 1, how many can we keep without letting any two touch or overlap? Each disk is a vertex, and two vertices share an edge if their centers are at most 2 units apart. The goal is to find the largest set of vertices with no edges between them.
 
-Click Playground in the left sidebar. Choose two algorithms above the canvases. Edit the shared point set with a click, drag, or Shift-click. Changing generator controls resets edits. Use Replay or the slider to inspect milestones. F follows the full branch path and uniformly thins long searches to at most 384 milestones plus the final result. The best count includes intermediate events skipped by sampling. The depth includes recursive component calls. Each panel uses a separate worker with a 10-second cutoff. Browser times include tracing and serialization. Use native runs for measurements. No experimental charts are included.
+This project compares eight C++ implementations. The interactive website lets you run two algorithms on the same input, replay their decisions, and explore benchmark results across nine point distributions.
 
-## Native build and test
+## Run the website
 
-Use CMake 3.16+ and a C++20 compiler with a recent standard library.
+If you already have `dist/index.html`, open it in a browser. The page works offline.
 
-    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-    cmake --build build --config Release
-    ctest --test-dir build -C Release --output-on-failure
-    ./build/mis G < datasets/7-64-17.txt
-    ./build/mis B1 < datasets/0-64-17.txt
-    ./build/mis generate 3 100 42 1.0 > sample.txt
+To build the site from a fresh clone, install Node.js 22 or later and run these commands from the repository root.
 
-On Windows with Visual Studio, use build\Release\mis.exe in cmd.exe for redirected input. Run CTest from the build directory if your CMake version lacks --test-dir.
+```bash
+npm ci
+npm run build
+```
 
-Input is one finite x y pair per line (no header). Unit disks conflict at squared distance <= 4. Computations use double precision, so avoid near-tangent inputs for exact geometric comparisons. Output IDs are zero-based input row numbers. Arguments are algorithm ID and optional positive epsilon (default 0.5). B1 uses a fixed grid anchored at the origin with no tuning parameters. B2 requires 0 < epsilon < 1 and tests all integer shifts of a grid of side ceil(6/epsilon), capped at 1,000,000 in the CLI. The browser default 0.5 uses 144 shifts. The guaranteed fraction for B2 is 1 minus epsilon. E has its own epsilon control and guarantees 1/(1+epsilon).
+Open `dist/index.html`. In **Playground**, click to add a disk, drag to move it, or Shift-click to remove it. Both panels share the same input and zoom level.
 
-## Native experiments
+## Algorithms
 
-    python bench.py ./build/mis --sizes 32 64 128 --seeds 17 42 --timeout 5 --eps 0.5
+| ID | Algorithm | Main idea |
+| --- | --- | --- |
+| A | Minimum degree | Select the vertex with the fewest remaining neighbors. |
+| B1 | Fixed grid | Solve each 2 × 2 cell exactly and keep the largest of four groups of cells. |
+| B2 | Grid PTAS | Try different grid shifts, discard disks that meet grid lines, and solve the remaining cells exactly. |
+| C | Periodic strips | Use dynamic programming within narrow horizontal strips and choose the best global shift. |
+| D | Local search | Start from A and replace one selected disk with two whenever possible. |
+| E | Neighborhood PTAS | Expand a graph neighborhood until an extra layer adds little to the local optimum. |
+| F | Branch and reduce | Find an exact solution by branching on vertices and pruning unnecessary searches. |
+| G | Adaptive strips | Choose strip positions and heights using weighted interval scheduling. |
 
-Python 3.9+ standard library only. On Windows pass build/Release/mis.exe. Each run replaces raw.jsonl and regenerates corresponding datasets. The process timeout is in seconds. Native elapsed milliseconds include graph construction and solving, excluding parsing and validation. Peak resident memory in KiB measures the whole process on Linux/macOS, with -1 for unavailable Windows data. If F times out, the ratio is null. No extrapolated optima. The exact search and E can take exponential time in practice. B2 and G also become expensive on dense inputs.
+A PTAS is a polynomial-time approximation scheme. For a fixed accuracy parameter ε, B2 guarantees at least 1 − ε of the optimum, while E guarantees at least 1 / (1 + ε).
 
-Included datasets use kind-size-seed.txt and spacing 1. The generator arguments are kind, size, seed, spacing multiplier. Increasing spacing reduces density. Kinds 0–7 are uniform, four roughly Gaussian clusters, perturbed triangular lattice, horizontal bands, rotated bands, concentric rings, mixed density and staggered rows. The last case is designed to compare C and G. The test executable compares F with exhaustive enumeration and checks feasibility and bounds on small examples.
+We developed G to investigate how much C loses by spacing its strips uniformly. G can reproduce any placement used by C, but it can also adjust the gaps between strips to match the input.
 
-## Source map
+## Results
 
-- cpp/mis.hpp contains the generator, graph and all algorithms. A uses minimum residual degree. B1 solves each 2 × 2 cell by enumerating independent subsets of size at most four, then returns the largest of four parity classes. B2 deletes disks touching grid lines and maximizes over all integer shifts. Identical cell inputs reuse their exact solution. C scans periodic phase intervals with active height √3 and gap 2. D starts from A and makes private-neighbor swaps. E computes exact BFS ball solutions via F. F uses leaf reductions, connected components, branching and clique bounds. G performs weighted interval scheduling over all observed vertical ranges up to √3 high, with exact chain DP within each range. G is a proposed extension, with no claim of publication priority.
-- cpp/main.cpp, cpp/web.cpp and cpp/test.cpp provide the CLI, WebAssembly bindings and tests.
-- website/app.tsx, style.css and worker.js implement the playground. engine.js is generated from C++ and checked in for convenience.
-- build.mjs creates the single offline HTML file.
+We tested 115 inputs ranging from 41 to 492 disks. Of 920 runs, 909 finished within the 1.5-second limit. All 11 timeouts occurred on mixed-density inputs. We report solution quality only for the 109 inputs where F certified the optimum.
 
-## Rebuild the website
+- **Minimum degree** had the lowest median runtime. It achieved 99.66% of the optimum on average when we excluded the five-arm inputs. On those inputs, it achieved only 60%.
+- **Neighborhood PTAS** had the highest mean solution quality among the approximation algorithms at 97.07% of the optimum.
+- **Adaptive strips** improved on periodic strips in 88 inputs and tied in the other 27. On staggered rows, average quality rose from 51.81% to 100%.
 
-Use Node.js 22+ and npm. To change the C++ engine first activate Emscripten (tested with 4.0.10) and run the shell script from the project root in Bash.
+To see why minimum degree can fail, select **Five-arm trap** in the playground, set the point count to 41 and spacing to 1, and compare A with F. Greedy takes the center first, blocking all five inner disks. It finishes with 6 disks. The exact solver skips the center and keeps 10.
 
-    bash build-wasm.sh
-    npm ci
-    npm test
-    npm run build
+The **Experimental results** page lets you filter by distribution and input size. The repository also includes the [measurements](experiments/measurements.csv), [summary tables](experiments/tables.csv), [input files](experiments/inputs/), and [selected vertex IDs](experiments/solutions.jsonl).
 
-Skip the first command for frontend-only edits. npm test checks TypeScript. CTest checks the native algorithms.
+## Run the C++ solver
 
-## Reading
+Use a C++20 compiler and CMake 3.16 or later. From the repository root, build the solver and run the tests.
 
-- Das, da Fonseca and Jallu, Efficient independent set approximation in unit disk graphs. https://doi.org/10.1016/j.dam.2018.05.049
-- Andrade, Resende and Werneck, Fast Local Search for the Maximum Independent Set Problem. https://mauricio.resende.info/doc/indepset-ls2010.pdf
-- Nieberg, Hurink and Kern, A Robust PTAS for Maximum Weight Independent Sets in Unit Disk Graphs (2004).
-- Kleinberg and Tardos, Algorithm Design, weighted interval scheduling.
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+(cd build && ctest -C Release --output-on-failure)
+```
 
-## Five-arm trap (generator 8)
+Run G on an existing dataset, or generate a new input and solve it with B2.
 
-Open Algorithms → Minimum degree → Try the five-arm trap. Use spacing 1 and a multiple of 41 points. Each independent block has five arms. Jitter is bounded to preserve adjacencies. The unique minimum-degree vertex within a block is the center (degree 5). Selecting it deletes all five inner points, leaving five disjoint cliques. Greedy scores 6. The five inner points and one outer point per arm give 10. No arm can yield more than two points since its seven non-inner points form a clique. This example is independent of tie-breaking. Incomplete blocks and other spacings may produce different ratios.
+```bash
+./build/mis G < datasets/7-64-17.txt
+./build/mis generate 3 100 42 1.0 > sample.txt
+./build/mis B2 0.5 < sample.txt
+```
 
-The website uses KaTeX with embedded fonts. Code panels extract functions from cpp/mis.hpp during the frontend build. Experimental results includes filterable tables and a CSV download.
+With a Visual Studio build, use `./build/Release/mis.exe` in Git Bash.
 
-Both panels share a fixed view during edits. Use the mouse wheel over a point to zoom around it, the + and − buttons for centered zoom, or Fit both to frame the current points.
+Input files contain one pair of coordinates per line, with no header. The solver returns JSON with the solution size, zero-based input indices, runtime, and memory statistics.
 
-The Algorithms page reads website/lessons.txt at build time. Lines starting with @ identify the algorithm and the C++ methods to display. Use # for a subsection, = for a displayed KaTeX equation and dollar signs for inline math. Rebuild with npm run build after editing.
+The generator takes a distribution ID, point count, random seed, and spacing multiplier. Larger spacing spreads the points farther apart.
 
-Distribution changes keep both selected algorithms. The five-arm example link loads 41 points at spacing 1. Select A and F manually for the greedy versus optimum comparison. During replay the orange marker is explained under each graph only when relevant to the current step.
+| ID | Distribution | ID | Distribution | ID | Distribution |
+| --- | --- | --- | --- | --- | --- |
+| 0 | Uniform | 3 | Horizontal bands | 6 | Mixed density |
+| 1 | Gaussian-like clusters | 4 | Diagonal bands | 7 | Staggered rows |
+| 2 | Jittered lattice | 5 | Rings | 8 | Five-arm trap |
 
-## Published experiment
+## Reproduce the experiments
 
-Open dist/index.html and choose Experimental results. The site includes the measured data and works offline. experiments/inputs contains the 115 particular instances, named kind-size-seed.txt. The separate datasets folder contains additional playground samples. The original lessons.txt supplied for this version is preserved in website.
+Run these commands in a fresh copy of the repository. **They overwrite the saved measurements and summary tables.** The original runs used Linux, GCC 14.2, Python 3, and ε = 0.5 for both approximation schemes.
 
-- measurements.csv contains all attempts, with blank fields where a measurement is unavailable. quality is ALG/OPT and ratio is OPT/ALG. Both are fractions.
-- tables.csv contains aggregate, per-size, per-distribution and detailed size-by-distribution summaries. All completed solutions contribute to runtime and memory. Quality comparisons require a certified optimum.
-- solutions.jsonl contains zero-based point indices for the 909 completed runs.
-- runs.csv is the timing log. Its raw peakKiB field includes parent process memory on this host and is excluded from the report. Use heapBytes in measurements.csv for the separate C++ allocation measurement.
+```bash
+g++ -std=c++20 -O3 -DNDEBUG cpp/main.cpp -o mis
+g++ -std=c++20 -O3 -DNDEBUG experiments/memory.cpp -o memory
+python3 experiments/run.py ./mis
+python3 experiments/memory.py ./memory
+python3 experiments/tables.py
+```
 
-To rerun from the root in a fresh copy (Linux, GCC 14.2, Python 3), use the following commands. They overwrite the archived results. Hardware and system load affect timings and timeouts.
+Each timed run includes graph construction and solving. A separate pass measures peak live C++ heap allocations. Use `heapBytes` in `measurements.csv` for memory comparisons. The raw process memory figure in `runs.csv` also included memory from the launcher on the original test machine.
 
-    g++ -std=c++20 -O3 -DNDEBUG cpp/main.cpp -o mis
-    g++ -std=c++20 -O3 -DNDEBUG experiments/memory.cpp -o memory
-    python3 experiments/run.py ./mis
-    python3 experiments/memory.py ./memory
-    python3 experiments/tables.py
-    npm ci
-    npm run build
+The tables report average solution quality (ALG / OPT) and average approximation ratio (OPT / ALG) separately. Each timing is a single observation per algorithm and input, so small timing differences may vary across runs.
 
-The website embeds measurements.csv at build time. Narrative findings refer to the original measurements, so review those statements before publishing a different run. The time limit in run.py is 1.5 s per fresh process. The separate heap pass uses a 15 s safety limit. Timeouts do not receive an approximation ratio or a memory estimate. Runtime is a single observation per method and instance, useful for broad comparisons rather than close rankings.
+## Edit the website
+
+| File | Contents |
+| --- | --- |
+| [website/lessons.txt](website/lessons.txt) | Algorithm descriptions and analyses |
+| [website/results.tsx](website/results.tsx) | Results tables and discussion |
+| [website/app.tsx](website/app.tsx) | Playground and navigation |
+| [website/style.css](website/style.css) | Page layout and styling |
+| [cpp/mis.hpp](cpp/mis.hpp) | Graph construction, dataset generators, and algorithms |
+
+After editing the text, frontend, or measurements, run `npm run build` and refresh the page. If you rerun the experiments, update the discussion in `website/results.tsx` to match the new measurements.
+
+If you change the C++ algorithms, activate Emscripten and run `bash build-wasm.sh` before rebuilding the site. The repository includes the compiled WebAssembly engine, so you can edit the website without installing Emscripten.
+
+## References
+
+- Das, da Fonseca, and Jallu. [Efficient independent set approximation in unit disk graphs](https://doi.org/10.1016/j.dam.2018.05.049).
+- Andrade, Resende, and Werneck. [Fast Local Search for the Maximum Independent Set Problem](https://mauricio.resende.info/doc/indepset-ls2010.pdf).
+- Nieberg, Hurink, and Kern. *A Robust PTAS for Maximum Weight Independent Sets in Unit Disk Graphs* (2004).
+- Kleinberg and Tardos. *Algorithm Design*, section on weighted interval scheduling.
